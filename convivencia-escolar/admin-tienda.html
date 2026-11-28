@@ -278,10 +278,12 @@ function renderFolderAudit(){
   const items=Array.isArray(report.items)?report.items:[];
   const failed=items.filter(x=>!x.folder_ready);
   const ready=items.filter(x=>x.folder_ready);
+  const publishedFailed=failed.filter(x=>x.status==='published').length;
   for(const [label,value,variant] of [
     ['Productos verificados',items.length,''],
     ['Carpetas preparadas',ready.length,'ready'],
-    ['Requieren revisión',failed.length,'failed']
+    ['Requieren revisión',failed.length,'failed'],
+    ['Publicados afectados',publishedFailed,'failed']
   ]){
     const node=document.createElement('div');node.className='drive-audit-count'+(variant?' '+variant:'');
     node.textContent=label+': '+value;counts.appendChild(node);
@@ -290,7 +292,7 @@ function renderFolderAudit(){
     const issueCounts=new Map();
     for(const item of failed){const code=item.issue||'sin_codigo';issueCounts.set(code,(issueCounts.get(code)||0)+1)}
     const head=document.createElement('p');head.style.fontWeight='800';head.style.color='#991b1b';
-    head.textContent='Problemas detectados ('+failed.length+'). Cada producto afectado aparece en rojo debajo. Las fallas de acceso no demuestran que la carpeta haya sido borrada.';
+    head.textContent='Problemas detectados ('+failed.length+'). '+publishedFailed+' publicados a la venta y '+(failed.length-publishedFailed)+' en borrador. Cada producto afectado aparece en rojo debajo. Las fallas de acceso no demuestran que la carpeta haya sido borrada.';
     reasons.appendChild(head);
     const summaries=[...issueCounts.entries()].map(([code,n])=>n+' × '+(readinessExplanation[code]||code));
     const para=document.createElement('p');para.textContent=summaries.join(' | ');reasons.appendChild(para);

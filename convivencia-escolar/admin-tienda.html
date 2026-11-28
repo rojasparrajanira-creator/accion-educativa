@@ -42,6 +42,22 @@ html{scroll-behavior:smooth}
 .mec-admin-group{margin:28px 2px 13px;border-bottom:1px solid #dce6f4;padding-bottom:11px}
 .mec-admin-group span{font-size:12px;letter-spacing:.075em;color:#003898;font-weight:900}
 .mec-admin-group p{margin:5px 0 0;color:#64748b;font-size:13px}
+/* Auditoría de carpetas: pendientes en rojo, legibles incluso en móvil. */
+.drive-audit-summary{display:flex;gap:9px;flex-wrap:wrap;margin:12px 0}
+.drive-audit-count{border:1px solid #cbd5e1;background:#f8fafc;border-radius:12px;padding:10px 13px;font-size:13px;font-weight:850}
+.drive-audit-count.ready{border-color:#b6e5c7;background:#f0fdf4;color:#166534}
+.drive-audit-count.failed{border-color:#fda4af;background:#fff1f2;color:#9f1239}
+.drive-audit-row{border:1px solid #dbe6f0;border-left:5px solid #1c8a59;border-radius:12px;margin:9px 0;padding:12px 14px;background:#f6fff9;color:#175b36}
+.drive-audit-row.failed{border:2px solid #dc2626;border-left-width:6px;background:#fff1f2;color:#991b1b}
+.drive-audit-row strong{font-size:13px;line-height:1.5}
+.drive-audit-row .detail{font-size:12px;margin:6px 0 0;color:inherit;line-height:1.5}
+.drive-audit-row .tag{display:inline-block;padding:3px 8px;border-radius:9px;font-size:11px;font-weight:900;background:#dcfce7;color:#166534;margin-right:8px}
+.drive-audit-row.failed .tag{background:#fecdd3;color:#9f1239}
+.drive-audit-actions{display:flex;gap:8px;margin-top:9px;align-items:center;flex-wrap:wrap}
+.drive-audit-actions button{font-size:11px;padding:7px 11px}
+.drive-audit-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0}
+.drive-audit-controls label{margin:0;display:flex;gap:8px;align-items:center}
+.drive-audit-controls input{width:18px;height:18px;margin:0}
 main section[id]{scroll-margin-top:85px}
 @media(max-width:720px){.mec-admin-heading{padding:17px}.mec-admin-nav{margin:0 -4px 14px}.mec-admin-group{margin-top:22px}}
 </style><link rel="stylesheet" href="css/portal-footer.css">
@@ -124,7 +140,13 @@ main section[id]{scroll-margin-top:85px}
 <p class="muted">Revisión privada para la administración. Comprueba cada producto registrado sin crear compras ni abrir sus carpetas al público. El cliente nunca ve este diagnóstico.</p>
 <div class="actions"><button id="checkAllFolderAccess" type="button">Verificar todas las carpetas</button></div>
 <p id="allFolderAuditStatus" class="muted" role="status" aria-live="polite">Pendiente de verificación integral.</p>
-<div id="allFolderAuditResults" class="muted" style="margin-top:8px;max-height:450px;overflow:auto"></div>
+<div id="allFolderAuditCounts" class="drive-audit-summary" aria-live="polite"></div>
+<div class="drive-audit-controls">
+  <label for="onlyFolderProblems"><input type="checkbox" id="onlyFolderProblems" checked> Mostrar solo productos con problemas</label>
+  <span class="muted" id="folderAuditVisibleCount"></span>
+</div>
+<div id="allFolderAuditReasons" class="muted" aria-live="polite"></div>
+<div id="allFolderAuditResults" style="margin-top:8px;max-height:510px;overflow:auto" aria-live="polite"></div>
 </section>
 <section id="mecBulkDrive" class="card" aria-labelledby="bulkDriveSetupTitle">
 <h2 id="bulkDriveSetupTitle">Preparar permisos de todas las carpetas de la tienda</h2>
@@ -228,44 +250,95 @@ $('copyBulkDriveScript').addEventListener('click',async()=>{
 });
 
 const readinessExplanation={
-  technical_google_account_not_configured:'Falta activar la cuenta técnica para autorizar las carpetas sin intervención.',
-  drive_service_account_cannot_share_folder:'La cuenta técnica no tiene permisos para compartir esta carpeta.',
-  drive_service_account_not_folder_editor:'Comparte esta carpeta solo con la cuenta técnica, con permiso Editor.',
-  drive_file_403:'Google rechazó la lectura de esta carpeta a la cuenta técnica.',
-  drive_file_404:'La cuenta técnica no puede encontrar la carpeta privada.',
-  drive_folder_not_restricted:'Hay permisos de grupo, dominio o enlace público: se requiere carpeta restringida.',
-  drive_private_product_invalid:'El enlace guardado debe apuntar a una carpeta de Drive.',
-  drive_invalid_delivery_folder:'Este enlace no apunta a una carpeta de Google Drive.',
-  drive_service_account_not_configured:'Falta configurar la cuenta técnica.'
+  technical_google_account_not_configured:'La cuenta técnica de Google Drive no está configurada. Es un problema general de conexión, no prueba que la carpeta haya desaparecido.',
+  drive_service_account_cannot_share_folder:'La cuenta técnica no tiene autorización para compartir esta carpeta.',
+  drive_service_account_not_folder_editor:'La cuenta técnica necesita acceso Editor a la carpeta (sin cambiar el acceso general restringido).',
+  drive_file_403:'Google denegó a la cuenta técnica el acceso a esta carpeta. Revisa sus permisos.',
+  drive_file_404:'Google no encontró la carpeta con los permisos actuales. Revisa el enlace y el acceso de la cuenta técnica.',
+  drive_file_429:'Google limitó temporalmente las consultas; vuelve a verificar más tarde.',
+  drive_file_500:'Google devolvió un error temporal de servidor.',
+  drive_file_503:'Servicio de Google Drive temporalmente no disponible.',
+  drive_folder_not_restricted:'La carpeta tiene permisos de grupo, dominio o enlace público y necesita revisión de seguridad.',
+  drive_private_product_invalid:'El enlace guardado no corresponde a una carpeta de Drive válida.',
+  drive_invalid_delivery_folder:'El destino de entrega no es una carpeta de Google Drive.',
+  drive_service_account_not_configured:'Falta configurar la cuenta técnica.',
+  drive_access_token_missing:'No se pudo obtener la autorización temporal de la cuenta técnica.'
 };
+let lastFolderAudit=null;
+function auditErrorReason(item){
+  const code=String(item.issue||'');
+  const reason=readinessExplanation[code]||(/_429$/.test(code)?'Google limitó temporalmente las verificaciones; intenta nuevamente más tarde.':/_403$/.test(code)?'Google denegó el acceso a la cuenta técnica. Revisa los permisos.':/_404$/.test(code)?'No se encuentra esta carpeta con las credenciales actuales. Revisa el enlace y la autorización.':'La comprobación técnica falló; revisa la configuración y vuelve a verificar.');
+  return reason+(item.google_reason?' (Detalle Google: '+item.google_reason+')':'')+' · Diagnóstico: '+(code||'sin_codigo');
+}
+function renderFolderAudit(){
+  const report=lastFolderAudit;
+  if(!report)return;
+  const result=$('allFolderAuditResults'),counts=$('allFolderAuditCounts'),reasons=$('allFolderAuditReasons'),visible=$('folderAuditVisibleCount');
+  result.replaceChildren();counts.replaceChildren();reasons.replaceChildren();
+  const items=Array.isArray(report.items)?report.items:[];
+  const failed=items.filter(x=>!x.folder_ready);
+  const ready=items.filter(x=>x.folder_ready);
+  for(const [label,value,variant] of [
+    ['Productos verificados',items.length,''],
+    ['Carpetas preparadas',ready.length,'ready'],
+    ['Requieren revisión',failed.length,'failed']
+  ]){
+    const node=document.createElement('div');node.className='drive-audit-count'+(variant?' '+variant:'');
+    node.textContent=label+': '+value;counts.appendChild(node);
+  }
+  if(failed.length){
+    const issueCounts=new Map();
+    for(const item of failed){const code=item.issue||'sin_codigo';issueCounts.set(code,(issueCounts.get(code)||0)+1)}
+    const head=document.createElement('p');head.style.fontWeight='800';head.style.color='#991b1b';
+    head.textContent='Problemas detectados ('+failed.length+'). Cada producto afectado aparece en rojo debajo. Las fallas de acceso no demuestran que la carpeta haya sido borrada.';
+    reasons.appendChild(head);
+    const summaries=[...issueCounts.entries()].map(([code,n])=>n+' × '+(readinessExplanation[code]||code));
+    const para=document.createElement('p');para.textContent=summaries.join(' | ');reasons.appendChild(para);
+  }else{
+    const para=document.createElement('p');para.textContent='No se detectaron productos con problemas de carpeta en esta verificación.';reasons.appendChild(para);
+  }
+  const onlyFailures=$('onlyFolderProblems').checked;
+  const shown=onlyFailures?failed:failed.concat(ready);
+  visible.textContent='Mostrando '+shown.length+' de '+items.length+' productos.';
+  if(!shown.length){
+    const empty=document.createElement('p');empty.textContent='No hay productos pendientes en esta verificación. Desmarca el filtro para ver todos.';result.appendChild(empty);return;
+  }
+  for(const item of shown){
+    const failedItem=!item.folder_ready;
+    const row=document.createElement('div');row.className='drive-audit-row'+(failedItem?' failed':'');
+    const tag=document.createElement('span');tag.className='tag';tag.textContent=failedItem?'NO DISPONIBLE PARA ENTREGA':'VERIFICADA';
+    const label=document.createElement('strong');label.textContent=String(item.title||'Producto sin título')+' · ID '+String(item.id||'—');
+    const detail=document.createElement('p');detail.className='detail';
+    detail.textContent=failedItem?auditErrorReason(item):'Carpeta restringida accesible por la cuenta técnica; pendiente de prueba de entrega real a comprador.';
+    const state=document.createElement('div');state.className='detail';state.textContent='Estado del producto: '+(item.status==='published'?'Publicado':item.status==='draft'?'Borrador':String(item.status||'desconocido'));
+    const actions=document.createElement('div');actions.className='drive-audit-actions';
+    const editButton=document.createElement('button');editButton.type='button';editButton.className='secondary';editButton.textContent='Revisar producto';
+    editButton.addEventListener('click',()=>{
+      if(typeof edit==='function'){edit(item.id);$('mecProductEditor').scrollIntoView({behavior:'smooth',block:'start'});}
+    });
+    actions.appendChild(editButton);
+    row.append(tag,label,detail,state,actions);result.appendChild(row);
+  }
+}
+$('onlyFolderProblems').addEventListener('change',renderFolderAudit);
 async function auditEveryFolder(){
   const button=$('checkAllFolderAccess'),status=$('allFolderAuditStatus'),result=$('allFolderAuditResults');
   button.disabled=true;status.textContent='Verificando individualmente los productos y sus permisos privados…';
-  result.replaceChildren();
+  lastFolderAudit=null;result.replaceChildren();$('allFolderAuditCounts').replaceChildren();$('allFolderAuditReasons').replaceChildren();$('folderAuditVisibleCount').textContent='';
   try{
     const report=await api('/api/store/admin/catalog-readiness');
-    const counts=report.folders_ready+' de '+report.total_products+' productos con carpetas preparadas';
-    status.textContent=counts+'. Webpay: '+(report.payment_mode==='production'?'producción':'pruebas')+
-      '. Correo: '+(report.email_ready?'configurado':'pendiente')+'. '+(report.ready_for_live?'Catálogo preparado para prueba final real.':'Todavía NO se debe habilitar venta real.');
+    lastFolderAudit=report;
+    const checked=Number(report.total_products||0),failed=Number(report.folders_pending||0),ready=Number(report.folders_ready||0);
+    status.textContent=ready+' de '+checked+' productos preparados; '+failed+' requieren revisión. '+
+      'Pago: '+(report.payment_mode==='production'?'producción':'pruebas')+
+      '. Correo: '+(report.email_ready?'configurado':'pendiente')+'. '+
+      (report.ready_for_live?'Verificación técnica de carpetas completada; falta validar entrega real.':'No habilitar venta real sin resolver las condiciones pendientes.');
     if(report.technical_account_email){
-      const info=document.createElement('p');
-      info.textContent='Correo técnico que debe tener permiso Editor solo en las carpetas de productos: '+report.technical_account_email;
-      result.appendChild(info);
+      const info=document.createElement('p');info.className='muted';
+      info.textContent='Cuenta técnica que debe tener acceso Editor únicamente a las carpetas privadas de los productos: '+report.technical_account_email;
+      $('allFolderAuditReasons').appendChild(info);
     }
-    const list=document.createElement('div');
-    for(const item of report.items||[]){
-      const row=document.createElement('div');
-      row.style='padding:10px 0;border-top:1px solid #e7edf2';
-      const label=document.createElement('strong');
-      label.textContent=(item.folder_ready?'Preparada: ':'Pendiente: ')+item.title;
-      const detail=document.createElement('p');
-      detail.className='muted';detail.style.margin='3px 0 0';
-      detail.textContent=item.folder_ready?'Carpeta privada accesible por la cuenta técnica. Aún falta prueba completa con comprador externo.':
-        (readinessExplanation[item.issue]||item.issue||'Falta autorizar la carpeta')+
-        (item.google_reason?' (Google: '+item.google_reason+')':'');
-      row.append(label,detail);list.appendChild(row);
-    }
-    result.appendChild(list);
+    renderFolderAudit();
   }catch(e){
     status.textContent='No fue posible completar la verificación técnica: '+e.message;
   }finally{button.disabled=false}

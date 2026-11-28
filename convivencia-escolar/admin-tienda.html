@@ -333,12 +333,12 @@ async function auditEveryFolder(){
       'Pago: '+(report.payment_mode==='production'?'producción':'pruebas')+
       '. Correo: '+(report.email_ready?'configurado':'pendiente')+'. '+
       (report.ready_for_live?'Verificación técnica de carpetas completada; falta validar entrega real.':'No habilitar venta real sin resolver las condiciones pendientes.');
+    renderFolderAudit();
     if(report.technical_account_email){
       const info=document.createElement('p');info.className='muted';
       info.textContent='Cuenta técnica que debe tener acceso Editor únicamente a las carpetas privadas de los productos: '+report.technical_account_email;
       $('allFolderAuditReasons').appendChild(info);
     }
-    renderFolderAudit();
   }catch(e){
     status.textContent='No fue posible completar la verificación técnica: '+e.message;
   }finally{button.disabled=false}

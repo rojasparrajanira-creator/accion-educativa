@@ -27,6 +27,7 @@ body{margin:0;background:#f3f8fb;color:var(--navy);font:14px Inter,-apple-system
 <main class="shell"><section class="intro"><span>UNA CUENTA · SIETE ÁREAS DE GESTIÓN</span><h1>Centro de Superadministración</h1><p>Administra productos, pedidos, entregas, publicaciones, consultas, suscripciones y establecimientos desde un mismo lugar, con tu cuenta de Superadministrador.</p></section>
 <nav class="tabs" aria-label="Secciones de administración">
 <button type="button" data-tab="tienda" class="active" aria-selected="true">Tienda y materiales</button>
+<button type="button" data-tab="promo" aria-selected="false">Tarjeta flotante</button>
 <button type="button" data-tab="pedidos" aria-selected="false">Pedidos y entregas</button>
 <button type="button" data-tab="blog" aria-selected="false">Blog y publicaciones</button>
 <button type="button" data-tab="consultas" aria-selected="false">Consultas recibidas</button>
@@ -56,7 +57,7 @@ for(const s of sections){
  const p=document.createElement('span');p.style.cssText='font-size:12px;line-height:1.6';p.textContent=s.description;card.append(h,p);links.append(card);
 }
 const buttons=document.querySelectorAll('[data-tab]');
-const ids=['tienda','pedidos','blog','consultas','plataforma','suscripciones'];
+const ids=['tienda','promo','pedidos','blog','consultas','plataforma','suscripciones'];
 buttons.forEach(btn=>btn.addEventListener('click',()=>{const i=ids.indexOf(btn.dataset.tab);if(i>=0)location.assign(sections[i].src)}));
 const hash=location.hash.slice(1),selected=ids.indexOf(hash);
 if(selected>=0)document.querySelectorAll('[data-tab]').forEach((b,i)=>{b.classList.toggle('active',i===selected);b.setAttribute('aria-selected',String(i===selected))});

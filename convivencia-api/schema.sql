@@ -539,3 +539,18 @@ CREATE TABLE IF NOT EXISTS site_analytics_product_views (
  PRIMARY KEY(session_hash,product_id)
 );
 CREATE INDEX IF NOT EXISTS idx_site_analytics_views_product ON site_analytics_product_views(product_id);
+
+-- Tarjeta promocional editable desde el Superadministrador, independiente del catálogo y de los pagos.
+CREATE TABLE IF NOT EXISTS site_floating_promotion (
+ id SMALLINT PRIMARY KEY CHECK(id=1),
+ enabled BOOLEAN NOT NULL DEFAULT true,
+ product_slug TEXT NOT NULL,
+ title TEXT NOT NULL DEFAULT '',
+ image_url TEXT NOT NULL DEFAULT '',
+ price_override_clp INTEGER CHECK(price_override_clp IS NULL OR price_override_clp>=0),
+ button_label TEXT NOT NULL DEFAULT 'Comprar ahora',
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+INSERT INTO site_floating_promotion(id,enabled,product_slug,title,image_url,price_override_clp,button_label)
+VALUES(1,true,'protocolo-de-revision-de-mochilas-bolsos-y-otros-efectos-personales-2027','','',NULL,'Comprar ahora')
+ON CONFLICT(id) DO NOTHING;

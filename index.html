@@ -1632,10 +1632,24 @@ function header(active='',commercial=false){return `<header class="public-header
 // La promoción se muestra en cada nueva visita, incluso si antes se cerró.
 let mecRicePromoDismissed=false;
 async function hydrateRicePromoImage(){
- const priceBox=document.getElementById("mecRicePromoPrice");
- const priceValue=document.getElementById("mecRicePromoPriceValue");
+ const popup=document.getElementById('mecRicePromo');
+ const backdrop=document.getElementById('mecRicePromoBackdrop');
+ const priceBox=document.getElementById('mecRicePromoPrice');
+ const priceValue=document.getElementById('mecRicePromoPriceValue');
  const cover=document.getElementById('mecRicePromoCover');
- if(!cover)return;
+ const fallback=popup?.querySelector('.mec-rice-promo-fallback');
+ const buy=popup?.querySelector('.mec-rice-promo-buy');
+ if(!popup||!cover)return;
+ const defaultSlug='protocolo-de-revision-de-mochilas-bolsos-y-otros-efectos-personales-2027';
+ const productLink=slug=>'tienda.html?producto='+encodeURIComponent(slug)+'#catalogo';
+ let config={enabled:true,product_slug:defaultSlug,title:'',image_url:'',price_override_clp:null,button_label:'Comprar ahora'};
+ try{
+  const response=await fetch('https://convivencia-escolar-api.onrender.com/api/site/floating-promotion',{cache:'no-store'});
+  if(response.ok){const data=await response.json();if(data.promotion)config={...config,...data.promotion}}
+ }catch(e){console.warn('Configuración de promoción no disponible; se muestra promoción predeterminada.')}
+ if(config.enabled===false){popup.remove();backdrop?.remove();return}
+ const slug=String(config.product_slug||defaultSlug);
+ if(buy){buy.href=productLink(slug);buy.textContent=String(config.button_label||'Comprar ahora')+' →'}
  const applyCover=url=>{
   const next=String(url||'');
   if(!/^https:\/\//i.test(next)&&!next.startsWith('/api/'))return;
@@ -1647,23 +1661,29 @@ async function hydrateRicePromoImage(){
   cover.onerror=()=>{cover.classList.remove('is-loaded');cover.removeAttribute('src');cover.dataset.coverUrl=''};
   cover.src=src;
  };
+ if(fallback)fallback.innerHTML='<span>PROMOCIÓN DESTACADA</span><strong>'+esc(config.title||'Protocolo de Revisión de Mochilas 2027')+'</strong>';
+ if(config.image_url)applyCover(config.image_url);
  try{
   const products=portalProducts.length?portalProducts:(await (async()=>{
    const response=await fetch(PORTAL_API+'/api/store/products',{cache:'no-store'});
    if(!response.ok)throw Error('catalog_unavailable');
-   const data=await response.json();
-   return Array.isArray(data.products)?data.products:[];
+   const data=await response.json();return Array.isArray(data.products)?data.products:[];
   })());
-  const product=products.find(p=>String(p.slug||'').toLowerCase()==='protocolo-de-revision-de-mochilas-bolsos-y-otros-efectos-personales-2027');
-  if(!product)return;
-  if(product.image_url)applyCover(product.image_url);
-  const price=Number(product.price_clp);
-  if(priceBox&&priceValue&&Number.isFinite(price)&&price>=0){
-   priceValue.textContent=new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP',maximumFractionDigits:0}).format(price);
-   priceBox.hidden=false;
+  const product=products.find(p=>String(p.slug||'').toLowerCase()===slug.toLowerCase());
+  if(product){
+   if(!config.image_url&&product.image_url)applyCover(product.image_url);
+   if(fallback&&!config.title)fallback.innerHTML='<span>PROMOCIÓN DESTACADA</span><strong>'+esc(product.title)+'</strong>';
+   const price=config.price_override_clp==null?Number(product.price_clp):Number(config.price_override_clp);
+   if(priceBox&&priceValue&&Number.isFinite(price)&&price>=0){
+    priceValue.textContent=new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP',maximumFractionDigits:0}).format(price);
+    priceBox.hidden=false;
+   }
+  }else if(config.price_override_clp!=null&&priceValue){
+   priceValue.textContent=new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP',maximumFractionDigits:0}).format(Number(config.price_override_clp));
   }
- }catch(e){console.warn('Portada de promoción no disponible:',e.message)}
+ }catch(e){console.warn('Datos de la promoción no disponibles:',e.message)}
 }
+
 function dismissMecRicePromo(){mecRicePromoDismissed=true;document.getElementById('mecRicePromo')?.remove();document.getElementById('mecRicePromoBackdrop')?.remove()}
 function footer(){return `<footer class="footer"><div class="container footer-row"><div class="footer-brand"><img src="/assets/material-educativo/logo-oficial.jpg" alt="Material Educativo Chile" style="width:52px;height:52px;object-fit:contain;border-radius:50%"><div><b>Material Educativo Chile</b><div>Recursos educativos que transforman.</div></div></div><div class="footer-links"><a href="#/contacto">Contacto</a><a href="#/blog">Blog</a><a href="#/privacidad">Política de privacidad y protección de datos</a><a href="https://www.instagram.com/materialeducativo.chile/" target="_blank" rel="noopener">Instagram</a><small>© ${new Date().getFullYear()} · @materialeducativo.chile</small><a class="footer-admin" href="https://convivencia-escolar-material-educativo.onrender.com/ingreso.html?next=admin-centro.html" rel="noopener">Acceso Superadministrador</a></div></div></footer>`}
 function privacyPolicy(){return `${header('Privacidad')}<main class="mec-privacy-page"><div class="container"><h1>Política de privacidad y protección de datos personales</h1><p><strong>Material Educativo Chile</strong> reconoce la importancia de proteger la privacidad de quienes visitan el sitio y utilizan sus plataformas educativas.</p><h2>Información y finalidades</h2><p>Según el servicio utilizado, se podrán tratar datos de contacto, identificación y acceso, información de uso de la plataforma y datos educativos necesarios para la gestión autorizada por cada establecimiento. Los datos deben utilizarse únicamente para fines determinados, legítimos y comunicados a sus titulares.</p><h2>Información de estudiantes y menores de edad</h2><p>Los antecedentes escolares, socioemocionales y de convivencia requieren especial resguardo. Su acceso debe limitarse a personas autorizadas, conforme a sus funciones, y evitarse su publicación o divulgación indebida. Los establecimientos y demás responsables del tratamiento deben determinar y documentar la base jurídica correspondiente, incluidas las autorizaciones que procedan.</p><h2>Estadísticas anónimas de navegación</h2><p>Para mostrar actividad y mejorar nuestros materiales contabilizamos visitas al sitio y aperturas de fichas de productos mediante identificadores técnicos aleatorios guardados en el navegador, transformados en valores hash antes de almacenarlos en el servidor. Este registro no incluye nombres, correos ni direcciones IP en las tablas de estadísticas; las cifras representan navegadores aproximados, no personas identificadas. Puedes borrar esos identificadores eliminando los datos del sitio en tu navegador.</p><h2>Derechos y solicitudes</h2><p>Las personas pueden solicitar información sobre el tratamiento de sus datos y ejercer los derechos que correspondan según la legislación vigente, incluyendo acceso, rectificación y cancelación o supresión cuando proceda. Para consultas iniciales escribe a <a href="mailto:materialeducativochile1@gmail.com">materialeducativochile1@gmail.com</a>. Cuando un establecimiento sea el responsable de los datos escolares, las solicitudes deberán dirigirse también a dicho establecimiento.</p><h2>Seguridad y conservación</h2><p>El tratamiento de información debe incorporar controles de acceso, medidas de seguridad adecuadas y plazos de conservación vinculados con la finalidad y las obligaciones legales aplicables. Nunca deben compartirse contraseñas ni antecedentes de estudiantes mediante canales no autorizados.</p><h2>Marco normativo</h2><p>Esta información considera la Ley N.º 19.628 sobre protección de la vida privada y la Ley N.º 21.719, que entra en vigencia el 1 de diciembre de 2026. La preparación para esta nueva ley no reemplaza el cumplimiento de las obligaciones actualmente vigentes.</p><p>Textos legales: <a href="https://www.bcn.cl/leychile/navegar?idNorma=141599" target="_blank" rel="noopener">Ley N.º 19.628</a> y <a href="https://www.bcn.cl/leychile/navegar?idNorma=1209272" target="_blank" rel="noopener">Ley N.º 21.719</a>.</p><p><strong>Nota:</strong> esta página constituye información general de privacidad. Los detalles sobre responsables, proveedores, transferencias, conservación y bases jurídicas deben documentarse y verificarse para cada servicio antes de considerarla una política definitiva de cumplimiento.</p><p><a href="#/">← Volver al inicio</a></p></div></main>${footer()}`}

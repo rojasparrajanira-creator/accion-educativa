@@ -1489,6 +1489,11 @@ body:has(.mec-home-main) .mec-home-action-row .mec-home-community-inner [data-me
 }
 @media(prefers-reduced-motion:reduce){.mec-rice-promo-buy{transition:none;transform:none!important}}
 
+.mec-rice-promo-price{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 15px;border-radius:14px;background:linear-gradient(110deg,#fff5bb,#ffdd49);border:1px solid #efd144;color:#092c65}
+.mec-rice-promo-price[hidden]{display:none!important}
+.mec-rice-promo-price span{font-size:12px;font-weight:800}
+.mec-rice-promo-price strong{font-size:clamp(30px,6vw,42px);font-weight:950;letter-spacing:-.05em;line-height:1.15;white-space:nowrap}
+@media(max-width:760px){.mec-rice-promo-price strong{font-size:35px}}
 /* Portada institucional MEC: azul y morado eléctricos, logo oficial y textos claros. */
 body:has(.mec-home-main),
 body:has(.mec-home-main) main.mec-home-main{
@@ -1571,10 +1576,11 @@ body:has(.mec-home-main) .mec-home-action-row .mec-home-community-count{
 <body>
 <div id="app" class="app"></div><div id="modal-root"></div><div id="toast-root"></div>
 <button class="mec-rice-promo-backdrop" id="mecRicePromoBackdrop" type="button" aria-label="Cerrar anuncio" onclick="dismissMecRicePromo()"></button>
-<aside class="mec-rice-promo" id="mecRicePromo" role="dialog" aria-modal="true" aria-label="Reglamento Interno de Convivencia Escolar 2027">
+<aside class="mec-rice-promo" id="mecRicePromo" role="dialog" aria-modal="true" aria-label="Protocolo de Revisión de Mochilas 2027">
 <button class="mec-rice-promo-close" type="button" aria-label="Cerrar promoción" onclick="dismissMecRicePromo()">×</button>
-<div class="mec-rice-promo-image"><img id="mecRicePromoCover"  alt="Portada del Reglamento Interno de Convivencia Escolar 2027" loading="eager" decoding="async"></div>
-<a class="mec-rice-promo-buy" href="https://materialeducativochile.cl/tienda.html?producto=reglamento-interno-de-convivencia-educativa-2027#catalogo">Comprar ahora <span aria-hidden="true">→</span></a>
+<div class="mec-rice-promo-image"><img id="mecRicePromoCover"  alt="Portada del Protocolo de Revisión de Mochilas, Bolsos y Otros Efectos Personales 2027" loading="eager" decoding="async"></div>
+<div class="mec-rice-promo-price" id="mecRicePromoPrice" hidden><span>Precio del material</span><strong id="mecRicePromoPriceValue"></strong></div>
+<a class="mec-rice-promo-buy" href="https://materialeducativochile.cl/tienda.html?producto=protocolo-de-revision-de-mochilas-bolsos-y-otros-efectos-personales-2027#catalogo">Comprar ahora <span aria-hidden="true">→</span></a>
 </aside>
 <script src="/assets/material-educativo/site-analytics.js"></script>
 <script>
@@ -1625,6 +1631,8 @@ function allProducts(){return [...state.products,...state.localProducts.filter(l
 function header(active='',commercial=false){return `<header class="public-header"><div class="container header-row"><a class="brand" href="#/" aria-label="Material Educativo Chile · Inicio"><img src="/assets/material-educativo/logo-oficial.jpg" alt="Logo Material Educativo Chile"></a><button class="icon-btn mobile-menu" onclick="toggleMenu()" aria-label="Abrir menú">☰</button><nav class="nav" id="main-nav">${[['Inicio','#/'],['Tienda','#/tienda'],['Plataformas','#/plataformas'],['Quiénes somos','#/quienes-somos'],['Misión y visión','#/mision-vision'],['Blog','#/blog'],['Contacto','#/contacto']].map(([n,h])=>`<a class="${active===n?'active':''}" href="${h}">${n}</a>`).join('')}</nav><div class="header-actions"><a class="header-shop" href="#/tienda">Ver materiales</a><a class="header-cart" href="tienda.html#catalogo" aria-label="Ir a la tienda y al carrito"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.2 10.2a2 2 0 0 0 2 1.6h7.6a2 2 0 0 0 2-1.6L20 8H7"/><circle cx="10" cy="20" r="1.2"/><circle cx="18" cy="20" r="1.2"/></svg></a></div></div></header>`}
 let mecRicePromoDismissed=(()=>{try{return sessionStorage.getItem('mec-rice-promo-closed')==='1'}catch(e){return false}})();
 async function hydrateRicePromoImage(){
+ const priceBox=document.getElementById("mecRicePromoPrice");
+ const priceValue=document.getElementById("mecRicePromoPriceValue");
  const cover=document.getElementById('mecRicePromoCover');
  if(!cover)return;
  const applyCover=url=>{
@@ -1639,22 +1647,20 @@ async function hydrateRicePromoImage(){
   cover.src=src;
  };
  try{
-  const cached=localStorage.getItem('mec_rice_cover_url_v1');
-  if(cached)applyCover(cached);
- }catch(e){}
- try{
   const products=portalProducts.length?portalProducts:(await (async()=>{
    const response=await fetch(PORTAL_API+'/api/store/products',{cache:'no-store'});
    if(!response.ok)throw Error('catalog_unavailable');
    const data=await response.json();
    return Array.isArray(data.products)?data.products:[];
   })());
-  const product=products.find(p=>String(p.slug||'').toLowerCase()==='reglamento-interno-de-convivencia-educativa-2027')||
-   products.find(p=>/reglamento interno.*2027/i.test(String(p.title||'')));
-  if(!product?.image_url)return;
-  const url=portalImageUrl(product.image_url);
-  try{localStorage.setItem('mec_rice_cover_url_v1',url)}catch(e){}
-  applyCover(url);
+  const product=products.find(p=>String(p.slug||'').toLowerCase()==='protocolo-de-revision-de-mochilas-bolsos-y-otros-efectos-personales-2027');
+  if(!product)return;
+  if(product.image_url)applyCover(product.image_url);
+  const price=Number(product.price_clp);
+  if(priceBox&&priceValue&&Number.isFinite(price)&&price>=0){
+   priceValue.textContent=new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP',maximumFractionDigits:0}).format(price);
+   priceBox.hidden=false;
+  }
  }catch(e){console.warn('Portada de promoción no disponible:',e.message)}
 }
 function dismissMecRicePromo(){mecRicePromoDismissed=true;try{sessionStorage.setItem('mec-rice-promo-closed','1')}catch(e){}document.getElementById('mecRicePromo')?.remove();document.getElementById('mecRicePromoBackdrop')?.remove()}

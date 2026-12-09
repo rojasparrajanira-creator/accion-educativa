@@ -1954,6 +1954,40 @@ app.get('/api/site/analytics/admin',...requireRole('platform_admin'),async(req,r
   }catch(err){console.error('Site analytics admin failed:',err.message);return res.status(503).json({ok:false,error:'analytics_temporarily_unavailable'})}
 });
 
+
+// Configuración pública de la tarjeta flotante y edición exclusiva por Superadministrador.
+app.get('/api/site/floating-promotion',publicRateLimit({windowMs:60000,max:100}),async(req,res)=>{
+ try{
+  const q=await pool.query("select enabled,product_slug,title,image_url,price_override_clp,button_label,updated_at from site_floating_promotion where id=1");
+  res.setHeader('Cache-Control','no-store');
+  return ok(res,{promotion:q.rows[0]||null});
+ }catch(e){console.error('Promotion read failed:',e.message);return res.status(503).json({ok:false,error:'promotion_unavailable'})}
+});
+app.post('/api/site/admin/floating-promotion',...requireRole('platform_admin'),async(req,res)=>{
+ try{
+  const b=req.body||{};
+  if(typeof b.enabled!=='boolean')return res.status(400).json({ok:false,error:'invalid_enabled'});
+  const slug=String(b.product_slug||'').trim().toLowerCase();
+  const title=String(b.title||'').trim();
+  const image=String(b.image_url||'').trim();
+  const label=String(b.button_label||'Comprar ahora').trim();
+  const price=b.price_override_clp===null||b.price_override_clp===''||b.price_override_clp===undefined?null:Number(b.price_override_clp);
+  if(!/^[a-z0-9][a-z0-9-]{2,140}$/.test(slug)||title.length>180||!label||label.length>45||
+     (image&&!/^https:\/\/convivencia-escolar-api\.onrender\.com\/api\/store\/images\/\d+$/.test(image))||
+     (price!==null&&(!Number.isSafeInteger(price)||price<0||price>999999999)))
+   return res.status(400).json({ok:false,error:'invalid_promotion_fields'});
+  const product=await pool.query("select id from store_products where slug=$1 and status='published'",[slug]);
+  if(!product.rowCount)return res.status(400).json({ok:false,error:'promotion_product_not_published'});
+  const q=await pool.query(`insert into site_floating_promotion(id,enabled,product_slug,title,image_url,price_override_clp,button_label,updated_at)
+    values(1,$1,$2,$3,$4,$5,$6,now()) on conflict(id) do update set
+    enabled=excluded.enabled,product_slug=excluded.product_slug,title=excluded.title,image_url=excluded.image_url,
+    price_override_clp=excluded.price_override_clp,button_label=excluded.button_label,updated_at=now()
+    returning enabled,product_slug,title,image_url,price_override_clp,button_label,updated_at`,
+    [b.enabled,slug,title,image,price,label]);
+  return ok(res,{promotion:q.rows[0]});
+ }catch(e){console.error('Promotion update failed:',e.message);return res.status(500).json({ok:false,error:'promotion_save_failed'})}
+});
+
 app.get('/api/store/products',async(req,res)=>{try{
   const q=await pool.query(`select p.id,p.title,p.slug,p.objective,p.description,p.included_materials,p.audience,p.image_url,p.price_clp,p.compare_at_price_clp,p.updated_at,coalesce(s.sales_count,0)::int as sales_count
     from store_products p left join (

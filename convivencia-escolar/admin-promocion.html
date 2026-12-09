@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tarjeta flotante · Superadministrador MEC</title>
+<script src="js/auth-professional.js"></script><script>MECAuth.guard({roles:['platform_admin'],bindEstablishment:false,forbiddenToLogin:true});</script>
+<style>
+html:not([data-auth="ok"]) body{visibility:hidden}
+:root{--blue:#063b90;--cyan:#13c4d9;--yellow:#ffdb40;--line:#d8e3f2}
+*{box-sizing:border-box}body{margin:0;background:#f4f8fd;color:#14254c;font:15px Inter,Arial,sans-serif}
+header{background:white;border-bottom:1px solid var(--line);padding:18px max(18px,calc((100vw - 1080px)/2))}
+header a{font-weight:800;color:var(--blue);text-decoration:none}
+main{width:min(1080px,calc(100% - 28px));margin:25px auto 55px}
+h1{font-size:clamp(26px,4vw,34px);margin:0 0 7px}p{line-height:1.55}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,380px);gap:20px;align-items:start}
+.card{background:white;border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 8px 25px #173e6a0b}
+label{display:block;font-weight:800;font-size:13px;margin:17px 0 7px}
+input,select{width:100%;font:inherit;padding:12px;border:1px solid #c8d8ec;border-radius:10px;background:white}
+input[type=checkbox]{width:auto;accent-color:var(--blue);transform:scale(1.15);margin-right:8px}
+.switch{display:flex;align-items:center;gap:8px;font-weight:800}
+small,.help{color:#63748b;font-size:12px;line-height:1.6}
+button{font:inherit;font-weight:850;cursor:pointer;border-radius:11px;border:0;padding:13px 18px;background:var(--blue);color:#fff}
+button:disabled{opacity:.55;cursor:wait}.secondary{background:#eaf4ff;color:var(--blue)}
+.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:22px}
+#status{min-height:24px;font-weight:750}.preview{position:relative;border:1px solid #e3eaf4;border-radius:22px;padding:15px;max-width:340px;margin:10px auto;background:white;box-shadow:0 20px 45px #1235662a}
+.preview img{width:100%;max-height:280px;object-fit:contain;border-radius:14px;display:none}
+.preview .placeholder{background:linear-gradient(130deg,#eaf3ff,#fff);padding:55px 20px;text-align:center;font-weight:850;color:var(--blue);border-radius:14px;line-height:1.5}
+.price{background:linear-gradient(120deg,#fff5b3,var(--yellow));padding:12px;border-radius:13px;display:flex;justify-content:space-between;align-items:center;margin:12px 0;gap:7px}
+.price b{font-size:32px;color:var(--blue)}.cta{display:block;text-align:center;background:var(--yellow);color:var(--blue);border-radius:12px;padding:13px;font-weight:900}
+@media(max-width:760px){.layout{grid-template-columns:1fr}.card{padding:16px}}
+</style></head>
+<body><header><a href="admin-centro.html">← Centro Superadministrador</a> &nbsp;·&nbsp; <a href="admin-tienda.html">Administrar tienda</a></header>
+<main><h1>Tarjeta flotante de la portada</h1>
+<p>Desde aquí puedes cambiar la promoción que aparece al entrar a Material Educativo Chile, sin editar código. Los cambios se guardan para todos los visitantes.</p>
+<div class="layout"><section class="card">
+<form id="promotionForm">
+<label class="switch"><input type="checkbox" id="enabled" checked> Mostrar tarjeta flotante en la página principal</label>
+<label for="product">Material que deseas promocionar</label>
+<select id="product" required><option value="">Cargando materiales publicados…</option></select>
+<p class="help">El botón de compra abrirá la ficha del material seleccionado. No cambia su precio de venta en la tienda.</p>
+<label for="title">Título en la tarjeta (opcional)</label><input id="title" maxlength="180" placeholder="Dejar vacío para utilizar el nombre del material">
+<label for="imageFile">Imagen de la promoción (JPG o PNG, máximo 5 MB)</label>
+<input id="imageFile" type="file" accept="image/jpeg,image/png">
+<p class="help">Puedes dejar la imagen actual o subir otra nueva. Si no eliges una imagen, se usará la portada del producto.</p>
+<div class="actions"><button type="button" class="secondary" id="resetImage">Usar portada del producto</button></div>
+<label for="price">Precio destacado (opcional, en pesos chilenos)</label>
+<input id="price" type="number" min="0" max="999999999" step="1" placeholder="Automático: precio actual del producto">
+<p class="help">Si lo dejas vacío, se mostrará el precio registrado en el catálogo. Si ingresas otro valor, solo cambiará el texto promocional; revisa que coincida con el precio real.</p>
+<label for="buttonLabel">Texto del botón</label>
+<input id="buttonLabel" maxlength="45" value="Comprar ahora" required>
+<div class="actions"><button id="save" type="submit">Guardar y publicar cambios</button><button type="button" class="secondary" id="reload">Deshacer cambios</button></div>
+<p id="status" role="status" aria-live="polite"></p>
+</form></section>
+<aside class="card"><h2>Vista previa</h2><p class="help">Así quedará la tarjeta flotante antes de publicarla.</p>
+<div class="preview" id="preview"><img id="previewImage" alt="Imagen de promoción"><div class="placeholder" id="placeholder">PROMOCIÓN DESTACADA</div>
+<div class="price"><span>Precio del material</span><b id="previewPrice">—</b></div>
+<div class="cta" id="previewButton">Comprar ahora →</div></div>
+<p class="help">La imagen y el contenido se mostrarán tanto en celulares como en computadores. La tarjeta conserva su botón de cierre.</p>
+<a href="https://materialeducativochile.cl/" target="_blank" rel="noopener">Ver página pública ↗</a>
+</aside></div></main>
+<script>
+'use strict';
+const API='https://convivencia-escolar-api.onrender.com';
+const $=id=>document.getElementById(id);
+const money=v=>new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP',maximumFractionDigits:0}).format(Number(v||0));
+const DEFAULT_SLUG='protocolo-de-revision-de-mochilas-bolsos-y-otros-efectos-personales-2027';
+let products=[],settings=null,imageUrl='',imagePreviewObject='';
+async function get(path){const r=await fetch(API+path,{credentials:'include',cache:'no-store'});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'No se pudo consultar el servidor');return d}
+function selected(){return products.find(p=>p.slug===$('product').value)}
+function imageSource(path){if(!path)return '';if(path.startsWith('/api/'))return API+path;return path}
+function updatePreview(){
+ const p=selected(),title=$('title').value.trim()||p?.title||'PROMOCIÓN DESTACADA';
+ const img=imagePreviewObject||imageSource(imageUrl)||imageSource(p?.image_url||'');
+ $('placeholder').textContent=title;
+ $('previewImage').style.display=img?'block':'none';
+ $('placeholder').style.display=img?'none':'block';
+ if(img)$('previewImage').src=img;else $('previewImage').removeAttribute('src');
+ $('previewPrice').textContent=money($('price').value===''?p?.price_clp||0:Number($('price').value));
+ $('previewButton').textContent=($('buttonLabel').value||'Comprar ahora')+' →';
+ $('preview').style.opacity=$('enabled').checked?'1':'.45';
+}
+function fill(){
+ const s=settings||{};
+ $('enabled').checked=s.enabled!==false;
+ $('product').value=s.product_slug||DEFAULT_SLUG;
+ if(!$('product').value&&products.length)$('product').value=products[0].slug;
+ $('title').value=s.title||'';$('price').value=s.price_override_clp??'';
+ $('buttonLabel').value=s.button_label||'Comprar ahora';
+ imageUrl=s.image_url||'';imagePreviewObject='';$('imageFile').value='';
+ updatePreview();
+}
+async function load(){
+ $('status').textContent='Cargando configuración…';
+ try{
+  const [pr,conf]=await Promise.all([get('/api/store/products'),get('/api/site/floating-promotion')]);
+  products=pr.products||[];settings=conf.promotion||{enabled:true,product_slug:DEFAULT_SLUG};
+  $('product').replaceChildren();
+  for(const p of products){const option=document.createElement('option');option.value=p.slug;option.textContent=p.title+' · '+money(p.price_clp);$('product').append(option)}
+  fill();$('status').textContent='Configuración actual cargada.';
+ }catch(e){$('status').textContent='No se pudo cargar: '+e.message}
+}
+$('imageFile').addEventListener('change',()=>{
+ if(imagePreviewObject)URL.revokeObjectURL(imagePreviewObject);
+ const f=$('imageFile').files[0];imagePreviewObject=f?URL.createObjectURL(f):'';
+ updatePreview();
+});
+$('resetImage').addEventListener('click',()=>{
+ if(imagePreviewObject)URL.revokeObjectURL(imagePreviewObject);
+ imagePreviewObject='';imageUrl='';$('imageFile').value='';updatePreview();
+});
+for(const id of ['enabled','product','title','price','buttonLabel'])$(id).addEventListener('input',updatePreview);
+$('reload').addEventListener('click',fill);
+$('promotionForm').addEventListener('submit',async e=>{
+ e.preventDefault();const btn=$('save');btn.disabled=true;$('status').textContent='Guardando promoción…';
+ try{
+  let newImage=imageUrl;const f=$('imageFile').files[0];
+  if(f){
+   if(f.size>5*1024*1024||!['image/jpeg','image/png'].includes(f.type))throw Error('La imagen debe ser JPG o PNG y no superar 5 MB.');
+   const data=new FormData();data.append('image',f);
+   const uploaded=await fetch(API+'/api/store/admin/product-image',{method:'POST',credentials:'include',body:data});
+   const result=await uploaded.json().catch(()=>({}));if(!uploaded.ok||!result.image_url)throw Error(result.error||'No se pudo subir la imagen');
+   newImage=imageSource(result.image_url);
+  }
+  const body={enabled:$('enabled').checked,product_slug:$('product').value,title:$('title').value.trim(),image_url:newImage,price_override_clp:$('price').value===''?null:Number($('price').value),button_label:$('buttonLabel').value.trim()};
+  const resp=await fetch(API+'/api/site/admin/floating-promotion',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const result=await resp.json().catch(()=>({}));if(!resp.ok)throw Error(result.error||'No se pudo guardar la promoción');
+  settings=result.promotion;fill();$('status').textContent='Cambios guardados. La promoción quedó actualizada en la portada.';
+ }catch(err){$('status').textContent='No se publicaron los cambios: '+err.message}
+ finally{btn.disabled=false}
+});
+load();
+</script></body></html>

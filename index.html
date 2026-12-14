@@ -1677,9 +1677,7 @@ async function hydrateRicePromoImage(){
  const settingsPromise=fetch(apiBase+'/api/site/floating-promotion',{cache:'no-store'})
   .then(async response=>response.ok?(await response.json()).promotion:null).catch(()=>null);
  // Consulta simultánea: la imagen de la promoción ya no espera dos peticiones consecutivas.
- const productsPromise=fetch(apiBase+'/api/store/products',{cache:'force-cache'})
-  .then(async response=>response.ok?(await response.json()).products:[])
-  .catch(()=>[]);
+ const productsPromise=getPortalProductsNetwork().catch(()=>getCachedPortalProducts());
  const config={...defaultConfig,...((await settingsPromise)||cached?.config||{})};
  if(config.enabled===false){renderPromo(config,null);try{localStorage.setItem(cacheKey,JSON.stringify({config,product:null}))}catch(_){}return}
  // Si existe portada propia, se presenta sin esperar a los productos.
@@ -1928,25 +1926,57 @@ function selectPortalMaterial(type){
   renderPortalCatalog();
   section.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
 }
+// Una sola consulta a la API compartida por la portada y la tarjeta flotante.
+const MEC_CATALOG_CACHE='mec_portal_products_fast_v2';
+let portalCatalogRequest=null;
+function getCachedPortalProducts(){
+ try{
+  const cached=JSON.parse(localStorage.getItem(MEC_CATALOG_CACHE)||'null');
+  return Array.isArray(cached?.products)?cached.products:[];
+ }catch(_){return []}
+}
+function getPortalProductsNetwork(){
+ if(portalCatalogRequest)return portalCatalogRequest;
+ portalCatalogRequest=fetch(PORTAL_API+'/api/store/products',{cache:'no-store'})
+  .then(async response=>{
+   if(!response.ok)throw Error('catalog_unavailable');
+   const data=await response.json();
+   if(!Array.isArray(data.products))throw Error('catalog_invalid');
+   try{localStorage.setItem(MEC_CATALOG_CACHE,JSON.stringify({updated:Date.now(),products:data.products}))}catch(_){}
+   return data.products;
+  })
+  .finally(()=>{portalCatalogRequest=null});
+ return portalCatalogRequest;
+}
+function paintPortalProducts(products){
+ if(!Array.isArray(products)||!$('#portalProducts'))return;
+ portalProducts=products;
+ renderPortalCatalog();
+ const sorted=[...products].sort((a,b)=>(Number(b.sales_count)||0)-(Number(a.sales_count)||0));
+ const sold=sorted.filter(p=>Number(p.sales_count)>0);
+ const featured=sold.length?sold.slice(0,4):products.slice(0,4);
+ if($('#featuredTitle'))$('#featuredTitle').textContent=sold.length?'Los más vendidos':'Materiales destacados';
+ if($('#featuredIntro'))$('#featuredIntro').textContent=sold.length?'Los materiales con más unidades vendidas en nuestra tienda.':'Conoce algunos de nuestros materiales publicados.';
+ if($('#portalFeatured'))$('#portalFeatured').innerHTML=featured.length?featured.map(portalFeaturedCover).join(''):'<p class="mec-loading">Los materiales aparecerán aquí cuando estén publicados.</p>';
+}
 async function hydratePortal(){
-  const root=$('#portalProducts');if(!root)return;
-  try{
-    const r=await fetch(PORTAL_API+'/api/store/products',{cache:'no-store'});
-    if(!r.ok)throw Error('No fue posible cargar los productos');
-    const d=await r.json();portalProducts=Array.isArray(d.products)?d.products:[];
-    if(!$('#portalProducts'))return;
-    renderPortalCatalog();
-    const sorted=[...portalProducts].sort((a,b)=>(Number(b.sales_count)||0)-(Number(a.sales_count)||0));
-    const sold=sorted.filter(p=>Number(p.sales_count)>0);
-    const featured=sold.length?sold.slice(0,4):portalProducts.slice(0,4);
-    if($('#featuredTitle'))$('#featuredTitle').textContent=sold.length?'Los más vendidos':'Materiales destacados';
-    if($('#featuredIntro'))$('#featuredIntro').textContent=sold.length?'Los materiales con más unidades vendidas en nuestra tienda.':'Conoce algunos de nuestros materiales publicados.';
-    if($('#portalFeatured'))$('#portalFeatured').innerHTML=featured.length?featured.map(portalFeaturedCover).join(''):'<p class="mec-loading">Los materiales aparecerán aquí cuando estén publicados.</p>';
-  }catch(e){
-    if($('#portalProducts'))$('#portalProducts').innerHTML='<div class="mec-catalog-empty">No pudimos cargar el catálogo en este momento. <a href="tienda.html">Revisar la tienda</a>.</div>';
-    if($('#portalCatalogStatus'))$('#portalCatalogStatus').textContent='Catálogo temporalmente no disponible';
-    if($('#portalFeatured'))$('#portalFeatured').innerHTML='<p class="mec-loading">Revisa los recursos disponibles en la <a href="tienda.html">tienda</a>.</p>';
+ if(!$('#portalProducts'))return;
+ // El catálogo de la última visita se dibuja de inmediato, sin bloquear el navegador.
+ const cached=getCachedPortalProducts();
+ if(cached.length)paintPortalProducts(cached);
+ try{
+  const products=await getPortalProductsNetwork();
+  paintPortalProducts(products);
+ }catch(e){
+  // Un servidor temporalmente lento no debe ocultar productos ya disponibles.
+  if(cached.length){
+   if($('#portalCatalogStatus'))$('#portalCatalogStatus').textContent=cached.length+' materiales guardados · Actualización temporalmente no disponible';
+   return;
   }
+  if($('#portalProducts'))$('#portalProducts').innerHTML='<div class="mec-catalog-empty">El catálogo está tardando en responder. Puedes <a href="tienda.html">abrir la tienda directamente</a>.</div>';
+  if($('#portalCatalogStatus'))$('#portalCatalogStatus').textContent='Catálogo temporalmente no disponible';
+  if($('#portalFeatured'))$('#portalFeatured').innerHTML='<p class="mec-loading">Revisa los recursos disponibles en la <a href="tienda.html">tienda</a>.</p>';
+ }
 }
 async function hydrateBlog(){
   const root=$('#portalBlog');if(!root)return;
